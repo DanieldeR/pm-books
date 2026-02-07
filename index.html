@@ -4,44 +4,71 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PM Book Showcase</title>
+
+    <link rel="dns-prefetch" href="https://cdn.tailwindcss.com">
+    <link rel="dns-prefetch" href="https://fonts.googleapis.com">
+    <link rel="dns-prefetch" href="https://fonts.gstatic.com">
+    <link rel="dns-prefetch" href="https://www.googleapis.com">
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://www.googleapis.com" crossorigin>
+
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
     <style>
         body {
-            font-family: 'Inter', sans-serif;
-            background-color: #f3f4f6;
+            font-family: 'Roboto', sans-serif;
+            font-weight: 300;
+            background-color: #ffffff;
         }
-        /* Custom toggle switch styles */
+        .heading-font {
+            font-family: 'Bebas Neue', sans-serif;
+            letter-spacing: 0.01em;
+            word-spacing: 0.1em;
+        }
+        .section-label {
+            font-family: 'Roboto', sans-serif;
+            font-weight: 700;
+        }
         .toggle-checkbox:checked {
             right: 0;
-            border-color: #4f46e5;
+            border-color: #000000;
         }
         .toggle-checkbox:checked + .toggle-label {
-            background-color: #4f46e5;
+            background-color: #000000;
+        }
+        .book-card img {
+            transition: opacity 0.3s ease;
+        }
+        .book-card img.loading {
+            opacity: 0;
+        }
+        .book-card img.loaded {
+            opacity: 1;
         }
     </style>
 </head>
-<body class="antialiased text-gray-800">
+<body class="antialiased text-black">
 
-    <div class="container mx-auto px-4 py-8 md:py-12">
-        <header class="text-center mb-8 md:mb-12">
-            <h1 class="text-4xl md:text-5xl font-bold text-gray-900">DdeR's PM Book Showcase</h1>
-            <p class="mt-2 text-lg text-gray-600">A curated list of books for Product Managers.</p>
+    <div class="container mx-auto px-4 py-8 md:py-16">
+        <header class="text-center mb-4">
+            <h1 class="heading-font text-6xl md:text-8xl text-black">PM Book Showcase</h1>
+            <div class="flex justify-center mt-2">
+                <div class="w-64 md:w-96 border-b-[3px] border-black"></div>
+            </div>
+            <p class="mt-4 text-base text-black" style="font-weight: 300;">A curated list of books for Product Managers.</p>
         </header>
 
-        <!-- Filter Toggle -->
-        <div class="flex items-center justify-center mb-8 md:mb-12">
-            <span class="mr-3 text-sm font-medium text-gray-900">Show All</span>
+        <div class="flex items-center justify-center mb-8 md:mb-12 mt-8">
+            <span class="section-label text-center mb-2 text-sm text-black mr-4">Show All</span>
             <div class="relative inline-block w-10 mr-2 align-middle select-none transition duration-200 ease-in">
-                <input type="checkbox" name="toggle" id="liked-filter" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer"/>
-                <label for="liked-filter" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer"></label>
+                <input type="checkbox" name="toggle" id="liked-filter" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 border-black appearance-none cursor-pointer"/>
+                <label for="liked-filter" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-400 cursor-pointer"></label>
             </div>
-            <span class="ml-3 text-sm font-medium text-gray-900">Show Liked Only ❤️</span>
+            <span class="section-label text-center mb-2 text-sm text-black ml-2">Liked Only</span>
         </div>
 
-        <!-- Book Grid -->
         <main id="book-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6 md:gap-8">
-            <!-- Book cards will be injected here by JavaScript -->
         </main>
     </div>
 
@@ -50,58 +77,84 @@
         const likedFilter = document.getElementById('liked-filter');
         let allBooks = [];
 
-        /**
-         * Fetches and parses the CSV data from a local file.
-         */
+        const coverCache = (() => {
+            try {
+                const stored = localStorage.getItem('pm-books-covers');
+                if (stored) {
+                    const parsed = JSON.parse(stored);
+                    if (parsed.version === 2 && Date.now() - parsed.ts < 7 * 24 * 60 * 60 * 1000) {
+                        return parsed.data;
+                    }
+                }
+            } catch (e) {}
+            return {};
+        })();
+
+        function saveCoverCache() {
+            try {
+                localStorage.setItem('pm-books-covers', JSON.stringify({
+                    version: 2,
+                    ts: Date.now(),
+                    data: coverCache
+                }));
+            } catch (e) {}
+        }
+
+        async function fetchGoogleBooksCover(isbn) {
+            if (coverCache[isbn]) return coverCache[isbn];
+            try {
+                const resp = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&fields=items/volumeInfo/imageLinks`);
+                if (!resp.ok) return null;
+                const data = await resp.json();
+                const imageLinks = data?.items?.[0]?.volumeInfo?.imageLinks;
+                if (imageLinks) {
+                    let url = imageLinks.thumbnail || imageLinks.smallThumbnail || '';
+                    url = url.replace('http://', 'https://');
+                    url = url.replace('zoom=1', 'zoom=3');
+                    url = url.replace('&edge=curl', '');
+                    if (url) {
+                        coverCache[isbn] = url;
+                        saveCoverCache();
+                        return url;
+                    }
+                }
+            } catch (e) {}
+            return null;
+        }
+
         async function loadBookData() {
             try {
-                // Fetch the local CSV file using a relative path.
                 const response = await fetch('./pm-books.csv');
-                if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
-                }
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
                 const csvData = await response.text();
                 allBooks = parseCSV(csvData);
                 renderBooks(allBooks);
+                upgradeCovers();
             } catch (error) {
-                console.error("Error loading or parsing CSV file:", error);
-                bookGrid.innerHTML = `<p class="text-center col-span-full text-red-500">Could not load book data. Please make sure 'pm-books.csv' is in the same directory.</p>`;
+                console.error("Error loading CSV:", error);
+                bookGrid.innerHTML = '<p class="text-center col-span-full text-red-500">Could not load book data.</p>';
             }
         }
 
-        /**
-         * Simple CSV to JSON converter.
-         * Handles quoted fields and various line endings.
-         */
         function parseCSV(csv) {
             const lines = csv.trim().split(/\r?\n/);
             const headers = lines[0].split(',').map(h => h.trim());
             const data = [];
-
             for (let i = 1; i < lines.length; i++) {
-                 // More robust CSV parsing to handle commas in book titles/authors
                 const regex = /(?:^|,)(\"(?:[^\"]+|\"\")*\"|[^,]*)/g;
                 let values = [];
                 let match;
                 while (match = regex.exec(lines[i])) {
                     let value = match[1];
-                    // Remove quotes if they exist
                     if (value.startsWith('"') && value.endsWith('"')) {
                         value = value.substring(1, value.length - 1).replace(/""/g, '"');
                     }
                     values.push(value.trim());
                 }
-
                 if (values.length === headers.length) {
                     const obj = {};
                     for (let j = 0; j < headers.length; j++) {
-                        const header = headers[j];
-                        let value = values[j];
-                        if (header === 'Liked?') {
-                            obj[header] = (value.toLowerCase() === 'true');
-                        } else {
-                            obj[header] = value;
-                        }
+                        obj[headers[j]] = headers[j] === 'Liked?' ? (values[j].toLowerCase() === 'true') : values[j];
                     }
                     data.push(obj);
                 }
@@ -109,54 +162,118 @@
             return data;
         }
 
-
-        /**
-         * Renders the books on the page.
-         * @param {Array} booksToRender - The array of book objects to display.
-         */
         function renderBooks(booksToRender) {
-            bookGrid.innerHTML = ''; // Clear existing books
-            booksToRender.forEach(book => {
-                const imageUrl = book['Cover_URL'] || `https://placehold.co/400x600/e2e8f0/4a5568?text=${encodeURIComponent(book.Book)}`;
-                const placeholderImageUrl = `https://placehold.co/400x600/e2e8f0/4a5568?text=Not+Found`;
+            bookGrid.innerHTML = '';
+            const fragment = document.createDocumentFragment();
+            booksToRender.forEach((book, index) => {
+                const isbn = book['ISBN'];
+                const cachedCover = isbn ? coverCache[isbn] : null;
+                const openLibUrl = book['Cover_URL'] || '';
+                const imageUrl = cachedCover || openLibUrl || '';
                 const amazonUrl = book['Amazon'];
+                const isEager = index < 10;
 
-                const cardContent = `
-                    <div class="aspect-[2/3] w-full bg-gray-200 rounded-lg overflow-hidden shadow-lg transform group-hover:scale-105 transition-transform duration-300 ease-in-out">
-                         <img src="${imageUrl}" alt="Cover for ${book.Book}" class="w-full h-full object-cover object-center" onerror="this.onerror=null;this.src='${placeholderImageUrl}';">
-                    </div>
-                    ${book['Liked?'] ? '<div class="absolute top-2 right-2 text-2xl">❤️</div>' : ''}
-                    <div class="mt-4 text-center">
-                        <h3 class="text-sm font-semibold text-gray-800">${book.Book}</h3>
-                        <p class="mt-1 text-xs text-gray-500">${book.Author}</p>
-                    </div>
-                `;
-
-                let finalCardHtml;
-                // Check if the Amazon URL is valid before creating a link
-                if (amazonUrl && amazonUrl.startsWith('http')) {
-                    finalCardHtml = `<a href="${amazonUrl}" target="_blank" rel="noopener noreferrer" class="group relative block">${cardContent}</a>`;
-                } else {
-                    finalCardHtml = `<div class="group relative">${cardContent}</div>`;
+                const wrapper = document.createElement(amazonUrl && amazonUrl.startsWith('http') ? 'a' : 'div');
+                if (wrapper.tagName === 'A') {
+                    wrapper.href = amazonUrl;
+                    wrapper.target = '_blank';
+                    wrapper.rel = 'noopener noreferrer';
                 }
-                
-                bookGrid.innerHTML += finalCardHtml;
+                wrapper.className = 'group relative block book-card';
+                wrapper.dataset.isbn = isbn || '';
+
+                const coverDiv = document.createElement('div');
+                coverDiv.className = 'aspect-[2/3] w-full bg-gray-100 rounded overflow-hidden transform group-hover:scale-[1.03] transition-transform duration-300 ease-in-out';
+
+                if (imageUrl) {
+                    const img = document.createElement('img');
+                    img.alt = `Cover of ${book.Book}`;
+                    img.className = 'w-full h-full object-cover object-center loading';
+                    img.loading = isEager ? 'eager' : 'lazy';
+                    img.decoding = 'async';
+                    if (isEager) img.fetchPriority = 'high';
+                    img.onload = function() { this.classList.remove('loading'); this.classList.add('loaded'); };
+                    img.onerror = function() {
+                        if (this.dataset.fallback === 'true') {
+                            this.style.display = 'none';
+                            showPlaceholder(this.parentElement, book.Book);
+                            return;
+                        }
+                        this.dataset.fallback = 'true';
+                        if (openLibUrl && this.src !== openLibUrl) {
+                            this.src = openLibUrl;
+                        } else {
+                            this.style.display = 'none';
+                            showPlaceholder(this.parentElement, book.Book);
+                        }
+                    };
+                    img.src = imageUrl;
+                    coverDiv.appendChild(img);
+                } else {
+                    showPlaceholder(coverDiv, book.Book);
+                }
+
+                wrapper.appendChild(coverDiv);
+
+                if (book['Liked?']) {
+                    const heart = document.createElement('div');
+                    heart.className = 'absolute top-2 right-2 text-xl';
+                    heart.textContent = '\u2764\uFE0F';
+                    wrapper.appendChild(heart);
+                }
+
+                const info = document.createElement('div');
+                info.className = 'mt-3 text-center';
+                info.innerHTML = `<h3 class="text-sm font-normal text-black">${book.Book}</h3><p class="mt-1 text-xs text-gray-500" style="font-weight:300">${book.Author}</p>`;
+                wrapper.appendChild(info);
+
+                fragment.appendChild(wrapper);
             });
+            bookGrid.appendChild(fragment);
         }
 
-        /**
-         * Filters and re-renders the book list based on the toggle state.
-         */
+        function showPlaceholder(container, title) {
+            const ph = document.createElement('div');
+            ph.className = 'w-full h-full flex items-center justify-center bg-gray-100 p-4';
+            ph.innerHTML = `<span class="text-center text-sm text-gray-400" style="font-weight:300">${title}</span>`;
+            container.appendChild(ph);
+        }
+
+        async function upgradeCovers() {
+            const cards = document.querySelectorAll('.book-card[data-isbn]');
+            const batchSize = 5;
+            const isbns = [];
+            cards.forEach(card => {
+                const isbn = card.dataset.isbn;
+                if (isbn && !coverCache[isbn]) isbns.push(isbn);
+            });
+
+            for (let i = 0; i < isbns.length; i += batchSize) {
+                const batch = isbns.slice(i, i + batchSize);
+                await Promise.all(batch.map(async isbn => {
+                    const url = await fetchGoogleBooksCover(isbn);
+                    if (url) {
+                        const card = document.querySelector(`.book-card[data-isbn="${isbn}"]`);
+                        if (card) {
+                            const img = card.querySelector('img');
+                            if (img) {
+                                img.dataset.fallback = 'false';
+                                img.src = url;
+                            }
+                        }
+                    }
+                }));
+            }
+        }
+
         function handleFilterChange() {
             if (likedFilter.checked) {
-                const likedBooks = allBooks.filter(book => book['Liked?']);
-                renderBooks(likedBooks);
+                renderBooks(allBooks.filter(book => book['Liked?']));
             } else {
                 renderBooks(allBooks);
             }
         }
 
-        // Initial setup
         document.addEventListener('DOMContentLoaded', () => {
             loadBookData();
             likedFilter.addEventListener('change', handleFilterChange);
